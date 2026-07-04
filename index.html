@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>🐍 贪吃蛇</title>
+  <style>
+    /* ========================================
+       CSS 样式 —— 让游戏看起来好看
+       学到的知识：Flexbox 居中布局、颜色、圆角、过渡动画
+       ======================================== */
+
+    /* 重置浏览器默认样式 */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    /* 整个页面的背景 */
+    body {
+      background: #1a1a2e;           /* 深蓝紫色背景 */
+      display: flex;                  /* 启用 Flexbox 布局 */
+      justify-content: center;        /* 水平居中 */
+      align-items: center;            /* 垂直居中 */
+      height: 100vh;                  /* 占满整个屏幕高度 */
+      font-family: 'Segoe UI', sans-serif;
+      color: #eee;                    /* 浅色文字 */
+    }
+
+    /* 游戏主容器 —— 把所有元素包在一起 */
+    .game-container {
+      text-align: center;
+    }
+
+    /* 标题 */
+    h1 {
+      font-size: 2rem;
+      margin-bottom: 10px;
+      color: #4ecca3;                 /* 青绿色标题 */
+    }
+
+    /* 顶栏：分数 + 最高分 */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      padding: 0 5px;
+    }
+
+    .score-box {
+      background: #16213e;            /* 深色卡片背景 */
+      padding: 8px 20px;
+      border-radius: 8px;             /* 圆角 */
+      font-size: 1.1rem;
+    }
+
+    .score-box span {
+      color: #f0c040;                 /* 金色数字 */
+      font-weight: bold;
+      font-size: 1.3rem;
+    }
+
+    /* Canvas 画布 —— 游戏的"舞台" */
+    canvas {
+      border: 3px solid #4ecca3;      /* 绿色边框 */
+      border-radius: 4px;
+      background: #0f0f23;            /* 深色棋盘背景 */
+      display: block;                 /* 去掉图片默认的底部空隙 */
+
+      /* ★ 响应式：让画布在手机上自动缩小 ★ */
+      max-width: min(500px, 95vw);    /* 宽度不超过屏幕 95% */
+      max-height: min(500px, 55vh);   /* 高度不超过屏幕 55%，留空间给按钮 */
+      width: auto;                    /* 自动调整 */
+      height: auto;
+    }
+
+    /* 操作提示 */
+    .hint {
+      margin-top: 12px;
+      font-size: 0.9rem;
+      color: #888;
+    }
+
+    .hint kbd {
+      background: #333;
+      padding: 2px 8px;
+      border-radius: 4px;
+      border: 1px solid #555;
+      font-family: inherit;
+    }
+
+    /* ========================================
+       游戏结束蒙层 —— 游戏结束时覆盖在画布上方
+       ======================================== */
+    .overlay {
+      display: none;                  /* 默认隐藏 */
+      position: fixed;                /* 固定定位，覆盖全屏 */
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.7); /* 半透明黑色 */
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+      z-index: 10;                    /* 确保在最上层 */
+    }
+
+    /* 显示蒙层时用这个 class */
+    .overlay.active {
+      display: flex;
+    }
+
+    .overlay .game-over-text {
+      font-size: 3rem;
+      font-weight: bold;
+      color: #ff4757;                 /* 红色 */
+      margin-bottom: 10px;
+    }
+
+    .overlay .final-score {
+      font-size: 1.5rem;
+      margin-bottom: 30px;
+      color: #f0c040;
+    }
+
+    /* 重新开始按钮 */
+    .btn-restart {
+      padding: 12px 40px;
+      font-size: 1.2rem;
+      background: #4ecca3;
+      color: #1a1a2e;
+      border: none;
+      border-radius: 30px;            /* 胶囊形状 */
+      cursor: pointer;
+      font-weight: bold;
+      transition: transform 0.15s, background 0.15s;  /* 过渡动画 */
+    }
+
+    .btn-restart:hover {
+      background: #3db88e;
+      transform: scale(1.05);         /* 鼠标悬停时放大 */
+    }
+
+    .btn-restart:active {
+      transform: scale(0.95);         /* 点击时缩小 */
+    }
+
+    /* ========================================
+       触屏方向按钮 —— 手机上也能玩
+       ======================================== */
+
+    /* 方向键容器 —— Flexbox 垂直排列三行 */
+    .touch-controls {
+      display: flex;                  /* 桌面端默认隐藏，手机端显示 */
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;                       /* 行间距 */
+      margin-top: 16px;
+      /* 通过媒体查询在小屏幕上显示，大屏幕隐藏 */
+      display: none;
+    }
+
+    .touch-row {
+      display: flex;
+      gap: 4px;                       /* 按钮间距 */
+    }
+
+    /* 方向按钮通用样式 */
+    .dir-btn {
+      width: 62px;
+      height: 62px;
+      border: 2px solid #4ecca3;
+      border-radius: 14px;
+      background: rgba(78, 204, 163, 0.12);  /* 半透明绿色 */
+      color: #4ecca3;
+      font-size: 1.6rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;              /* 禁止选中文字 */
+      -webkit-user-select: none;
+      touch-action: manipulation;     /* 禁止双击缩放 */
+      transition: background 0.1s;
+    }
+
+    /* 按下时高亮 */
+    .dir-btn:active {
+      background: rgba(78, 204, 163, 0.4);
+    }
+
+    /* 中间空白占位（和按钮一样大，保持布局对齐） */
+    .dir-placeholder {
+      width: 62px;
+      height: 62px;
+    }
+
+    /* ========================================
+       密码验证门 —— 进游戏前先输密码
+       ======================================== */
+    .password-gate {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: #1a1a2e;              /* 纯色背景，挡住后面的游戏 */
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 100;                     /* 最顶层 */
+      transition: opacity 0.4s, visibility 0.4s;
+    }
+
+    /* 密码正确后隐藏 */
+    .password-gate.hidden {
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    .password-card {
+      text-align: center;
+      background: #16213e;
+      padding: 40px 30px;
+      border-radius: 16px;
+      border: 2px solid #4ecca3;
+      max-width: 340px;
+      width: 90%;
+    }
+
+    .password-card h2 {
+      color: #4ecca3;
+      font-size: 1.8rem;
+      margin-bottom: 6px;
+    }
+
+    .password-subtitle {
+      color: #888;
+      font-size: 0.9rem;
+      margin-bottom: 24px;
+    }
+
+    .password-card input {
+      width: 100%;
+      padding: 12px 16px;
+      font-size: 1.1rem;
+      background: #0f0f23;
+      border: 2px solid #333;
+      border-radius: 10px;
+      color: #eee;
+      text-align: center;
+      outline: none;
+      transition: border-color 0.2s;
+      margin-bottom: 16px;
+    }
+
+    .password-card input:focus {
+      border-color: #4ecca3;
+    }
+
+    /* 密码错误时输入框抖动 */
+    .password-card input.shake {
+      animation: shake 0.4s ease;
+      border-color: #ff4757;
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-8px); }
+      50% { transform: translateX(8px); }
+      75% { transform: translateX(-5px); }
+    }
+
+    .password-error {
+      color: #ff4757;
+      font-size: 0.85rem;
+      margin-top: 8px;
+      min-height: 20px;
+    }
+
+    /* ★ 小屏幕（宽度 ≤ 768px）显示触屏按钮 ★ */
+    @media (max-width: 768px) {
+      .touch-controls {
+        display: flex;                /* 手机端显示 */
+      }
+
+      /* 手机端隐藏键盘提示 */
+      .hint {
+        font-size: 0.75rem;
+      }
+
+      /* 手机端缩小标题 */
+      h1 {
+        font-size: 1.3rem;
+        margin-bottom: 6px;
+      }
+
+      /* 手机端缩小分数卡片 */
+      .score-box {
+        padding: 6px 14px;
+        font-size: 0.9rem;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!--
+    密码验证门 —— 进入游戏前先输密码
+    只有知道密码的人才能玩
+  -->
+  <div class="password-gate" id="passwordGate">
+    <div class="password-card">
+      <h2>🔐 贪吃蛇</h2>
+      <p class="password-subtitle">输入密码进入游戏</p>
+      <input
+        type="password"
+        id="passwordInput"
+        placeholder="请输入密码"
+        autocomplete="off"
+      >
+      <button class="btn-restart" id="passwordSubmit">进入游戏</button>
+      <p class="password-error" id="passwordError"></p>
+    </div>
+  </div>
+
+  <!-- ========================================
+       HTML 结构 —— 游戏的"骨架"
+       学到的知识：DOM 元素、Canvas、事件绑定
+       ======================================== -->
+
+  <!-- 游戏容器 -->
+  <div class="game-container">
+    <h1>🐍 贪吃蛇</h1>
+
+    <!-- 分数显示区 -->
+    <div class="header">
+      <div class="score-box">
+        🍎 得分：<span id="score">0</span>
+      </div>
+      <div class="score-box">
+        🏆 最高：<span id="highScore">0</span>
+      </div>
+    </div>
+
+    <!--
+      Canvas 画布：
+      - width/height 是"像素尺寸"，500×500 刚好 20×20 格（每格 25px）
+      - id="gameCanvas" 方便 JS 获取
+    -->
+    <canvas id="gameCanvas" width="500" height="500"></canvas>
+
+    <!-- 操作提示 -->
+    <p class="hint">
+      方向键 <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> 控制移动 &nbsp;|&nbsp;
+      空格键 <kbd>Space</kbd> 重新开始
+    </p>
+
+    <!--
+      触屏方向键 —— 手机上用手指点
+      布局：   [ 空 ] [ ↑ ] [ 空 ]
+               [ ← ] [ 空 ] [ → ]
+               [ 空 ] [ ↓ ] [ 空 ]
+    -->
+    <div class="touch-controls">
+      <div class="touch-row">
+        <div class="dir-placeholder"></div>
+        <button class="dir-btn" id="btnUp">▲</button>
+        <div class="dir-placeholder"></div>
+      </div>
+      <div class="touch-row">
+        <button class="dir-btn" id="btnLeft">◀</button>
+        <div class="dir-placeholder"></div>
+        <button class="dir-btn" id="btnRight">▶</button>
+      </div>
+      <div class="touch-row">
+        <div class="dir-placeholder"></div>
+        <button class="dir-btn" id="btnDown">▼</button>
+        <div class="dir-placeholder"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 游戏结束蒙层（默认隐藏） -->
+  <div class="overlay" id="overlay">
+    <div class="game-over-text">游戏结束</div>
+    <div class="final-score">你的得分：<span id="finalScore">0</span></div>
+    <button class="btn-restart" id="btnRestart">🔄 再来一局</button>
+  </div>
+
+  <script>
+    /* ========================================
+       JavaScript 游戏逻辑 —— 游戏的"大脑"
+       学到的知识：变量、数组、对象、函数、
+                  Canvas 绘图、事件监听、定时器
+       ======================================== */
+
+    // ─── 1. 获取 DOM 元素（把 HTML 元素"抓"到 JS 里操作） ───
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');    // Canvas 的"画笔"，所有画图操作都用它
+    const overlay = document.getElementById('overlay');
+    const finalScoreEl = document.getElementById('finalScore');
+    const scoreEl = document.getElementById('score');
+    const highScoreEl = document.getElementById('highScore');
+
+    // ─── 2. 游戏配置（常量 —— 全大写命名，约定俗成） ───
+    const GRID_SIZE = 20;          // 棋盘是 20×20 格
+    const CELL_SIZE = 25;          // 每格 25 像素（500 ÷ 20 = 25）
+    const GAME_SPEED = 120;        // 游戏速度：每 120 毫秒移动一次（数字越小越快）
+    const SNAKE_COLOR = '#4ecca3'; // 蛇的颜色（青绿色）
+    const SNAKE_HEAD_COLOR = '#3db88e'; // 蛇头颜色（稍深一点，方便看清方向）
+    const FOOD_COLOR = '#ff4757';  // 食物的颜色（红色）
+
+    // ─── 3. 游戏状态（变量 —— 会随游戏进程变化） ───
+    // snake 是一个数组，每个元素是一个 {x, y} 对象，代表蛇身体的一格
+    // snake[0] 是蛇头，snake[snake.length - 1] 是蛇尾
+    let snake = [
+      { x: 10, y: 10 },  // 蛇头（第 0 号元素）
+      { x: 9, y: 10 },   // 身体
+      { x: 8, y: 10 },   // 蛇尾（最后一个元素）
+    ];
+
+    // 当前移动方向
+    let direction = { x: 1, y: 0 };  // x=1 表示向右，y=0 表示不上下移动
+    //    ↑ → {x:1, y:0}     ↓ → {x:0, y:1}
+    //    ← → {x:-1, y:0}    ↑ → {x:0, y:-1}
+
+    let food = { x: 15, y: 10 };  // 食物位置
+    let score = 0;                // 当前分数
+    let highScore = 0;            // 最高分
+    let gameOver = false;         // 游戏是否结束
+    let gameLoopId = null;        // 保存定时器 ID，用于停止游戏
+
+    // 吃到食物时屏幕中弹出的浮动文字
+    let floatingTexts = [];       // 数组，每个元素 {x, y, text, life, maxLife}
+    // 每次吃食物随机挑一句显示
+    const EAT_MESSAGES = [
+      'infj', '狮子座', '回避型人格', 'queen', '身弱丙火', '喜火木',
+    ];
+
+    // ─── 4. 辅助函数 ───
+
+    /**
+     * 生成随机整数（包含 min，不包含 max）
+     * 比如 randomInt(0, 20) 返回 0~19 的随机整数
+     */
+    function randomInt(min, max) {
+      return Math.floor(Math.random() * (max - min)) + min;
+    }
+
+    /**
+     * 检查某个坐标 (x, y) 是否在蛇身上
+     * 用 Array.some() 方法遍历蛇身，只要有一格匹配就返回 true
+     */
+    function isOnSnake(x, y) {
+      return snake.some(segment => segment.x === x && segment.y === y);
+    }
+
+    /**
+     * 在空位上随机生成食物
+     * 用 while 循环一直尝试，直到找到一个不在蛇身上的位置
+     */
+    function generateFood() {
+      // 如果蛇已经占满整个棋盘（通关了！），就不生成
+      if (snake.length >= GRID_SIZE * GRID_SIZE) {
+        return; // 你赢了！但这种情况几乎不可能发生 :)
+      }
+
+      let newFood;
+      do {
+        newFood = {
+          x: randomInt(0, GRID_SIZE),
+          y: randomInt(0, GRID_SIZE),
+        };
+      } while (isOnSnake(newFood.x, newFood.y));
+      // ← 只要生成的位置在蛇身上，就重新生成
+
+      food = newFood;
+    }
+
+    // ─── 5. 绘制函数 ───
+
+    /**
+     * 绘制整个游戏画面 —— 每帧调用一次
+     * 步骤：清屏 → 画食物 → 画蛇 → 画网格线
+     */
+    function draw() {
+      // 5.1 清空画布（用深色背景填充）
+      ctx.fillStyle = '#0f0f23';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 5.2 画食物 —— 一个红色圆点
+      ctx.fillStyle = FOOD_COLOR;
+      ctx.beginPath();
+      // 圆心坐标 = 格子中心 = (食物.x * 格宽 + 半格宽, 食物.y * 格高 + 半格高)
+      ctx.arc(
+        food.x * CELL_SIZE + CELL_SIZE / 2,  // 圆心 x
+        food.y * CELL_SIZE + CELL_SIZE / 2,  // 圆心 y
+        CELL_SIZE / 2 - 2,                   // 半径（比半格小一点，留边距）
+        0,                                    // 起始角度
+        Math.PI * 2                          // 结束角度（360° = 完整圆）
+      );
+      ctx.fill();
+
+      // 5.3 画蛇 —— 遍历蛇身数组，一格一格画
+      snake.forEach((segment, index) => {
+        // 蛇头用不同颜色，方便玩家看清方向
+        ctx.fillStyle = (index === 0) ? SNAKE_HEAD_COLOR : SNAKE_COLOR;
+
+        // 画圆角矩形，比格子略小，格子之间有缝隙更好看
+        const padding = 2;                    // 内边距
+        const radius = 5;                     // 圆角半径
+        const x = segment.x * CELL_SIZE + padding;
+        const y = segment.y * CELL_SIZE + padding;
+        const w = CELL_SIZE - padding * 2;
+        const h = CELL_SIZE - padding * 2;
+
+        // 画圆角矩形的四个角 + 四条边（Canvas 没有内置圆角矩形函数）
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);            // 从左上角圆弧的起点开始
+        ctx.lineTo(x + w - radius, y);        // 上边
+        ctx.arcTo(x + w, y, x + w, y + radius, radius);      // 右上角
+        ctx.lineTo(x + w, y + h - radius);                    // 右边
+        ctx.arcTo(x + w, y + h, x + w - radius, y + h, radius); // 右下角
+        ctx.lineTo(x + radius, y + h);                        // 下边
+        ctx.arcTo(x, y + h, x, y + h - radius, radius);       // 左下角
+        ctx.lineTo(x, y + radius);                            // 左边
+        ctx.arcTo(x, y, x + radius, y, radius);               // 左上角
+        ctx.closePath();
+        ctx.fill();
+
+        // 蛇头上画两个小眼睛
+        if (index === 0) {
+          ctx.fillStyle = '#fff';
+          const eyeSize = 4;
+          // 根据方向决定眼睛位置
+          let eye1, eye2;
+          if (direction.x === 1) {       // 向右
+            eye1 = { x: x + w - 7, y: y + 7 };
+            eye2 = { x: x + w - 7, y: y + h - 7 };
+          } else if (direction.x === -1) { // 向左
+            eye1 = { x: x + 7, y: y + 7 };
+            eye2 = { x: x + 7, y: y + h - 7 };
+          } else if (direction.y === -1) { // 向上
+            eye1 = { x: x + 7, y: y + 7 };
+            eye2 = { x: x + w - 7, y: y + 7 };
+          } else {                        // 向下
+            eye1 = { x: x + 7, y: y + h - 7 };
+            eye2 = { x: x + w - 7, y: y + h - 7 };
+          }
+          ctx.beginPath();
+          ctx.arc(eye1.x, eye1.y, eyeSize, 0, Math.PI * 2);
+          ctx.arc(eye2.x, eye2.y, eyeSize, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+
+      // 5.4 画淡淡的网格线（帮助看清格子）
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)'; // 极淡的白色
+      ctx.lineWidth = 0.5;
+      for (let i = 0; i <= GRID_SIZE; i++) {
+        // 竖线
+        ctx.beginPath();
+        ctx.moveTo(i * CELL_SIZE, 0);
+        ctx.lineTo(i * CELL_SIZE, canvas.height);
+        ctx.stroke();
+        // 横线
+        ctx.beginPath();
+        ctx.moveTo(0, i * CELL_SIZE);
+        ctx.lineTo(canvas.width, i * CELL_SIZE);
+        ctx.stroke();
+      }
+
+      // 5.5 画浮动文字（吃到食物时弹出，向上飘 + 淡出）
+      floatingTexts.forEach((ft) => {
+        const alpha = ft.life / ft.maxLife;  // 透明度：从 1 逐渐到 0
+        ctx.save();
+        ctx.globalAlpha = alpha;             // 设置全局透明度
+        ctx.fillStyle = '#fff';              // 白色文字
+        ctx.font = 'bold 20px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(ft.text, ft.x, ft.y);  // 在指定坐标画文字
+        ctx.restore();                       // 恢复全局透明度，不影响其他绘制
+      });
+    }
+
+    // ─── 6. 游戏核心循环 ───
+
+    /**
+     * 每帧调用：移动蛇 → 检测碰撞 → 吃食物 → 重绘
+     * 这是整个游戏最核心的函数！
+     */
+    function update() {
+      if (gameOver) return; // 游戏结束就不动了
+
+      // 6.1 计算新蛇头位置 = 当前蛇头 + 方向
+      const head = snake[0];  // 当前蛇头
+      const newHead = {
+        x: head.x + direction.x,
+        y: head.y + direction.y,
+      };
+
+      // 6.2 撞墙检测 —— 蛇头超出边界
+      if (
+        newHead.x < 0 ||
+        newHead.x >= GRID_SIZE ||
+        newHead.y < 0 ||
+        newHead.y >= GRID_SIZE
+      ) {
+        endGame();
+        return;
+      }
+
+      // 6.3 撞自己检测 —— 蛇头碰到自己身体
+      //     注意：排除蛇尾，因为蛇尾在这一帧会移走（除非吃到食物）
+      if (isOnSnake(newHead.x, newHead.y)) {
+        endGame();
+        return;
+      }
+
+      // 6.4 把新蛇头加到数组最前面（unshift = 从头部插入）
+      snake.unshift(newHead);
+
+      // 6.5 判断是否吃到食物
+      if (newHead.x === food.x && newHead.y === food.y) {
+        // 吃到了！不移除蛇尾 → 蛇变长一截
+        score++;
+        scoreEl.textContent = score;       // 更新分数显示
+
+        // ★ 生成浮动文字 —— 每吃 5 个显示 "216"，其他随机
+        let msgText;
+        if (score > 0 && score % 5 === 0) {
+          msgText = '216';                          // 第 5、10、15... 个食物显示 216
+        } else {
+          msgText = EAT_MESSAGES[randomInt(0, EAT_MESSAGES.length)]; // 随机挑一句
+        }
+        floatingTexts.push({
+          x: food.x * CELL_SIZE + CELL_SIZE / 2,   // 食物格子中心 x（像素）
+          y: food.y * CELL_SIZE + CELL_SIZE / 2,   // 食物格子中心 y（像素）
+          text: msgText,
+          life: 10,                                 // 持续 10 帧（约 1.2 秒）
+          maxLife: 10,                              // 记录初始帧数（用于计算透明度）
+        });
+
+        generateFood();                    // 生成新食物
+
+        // 更新最高分
+        if (score > highScore) {
+          highScore = score;
+          highScoreEl.textContent = highScore;
+        }
+      } else {
+        // 没吃到，移除蛇尾（pop = 从尾部删除）→ 蛇保持原长
+        snake.pop();
+      }
+
+      // 6.6 更新浮动文字动画：减寿命 + 向上飘 + 移除死掉的
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        floatingTexts[i].life--;             // 剩余寿命 -1
+        floatingTexts[i].y -= 1.5;           // 文字向上飘（每帧 1.5 像素）
+        if (floatingTexts[i].life <= 0) {
+          floatingTexts.splice(i, 1);        // 寿命到了，移除
+        }
+      }
+
+      // 6.7 重新绘制画面
+      draw();
+    }
+
+    // ─── 7. 游戏结束 & 重置 ───
+
+    /** 游戏结束 */
+    function endGame() {
+      gameOver = true;
+      clearInterval(gameLoopId);            // 停止游戏循环
+      finalScoreEl.textContent = score;     // 显示最终分数
+      overlay.classList.add('active');      // 显示蒙层（添加 active class）
+    }
+
+    /** 重新开始游戏 */
+    function restart() {
+      // 重置状态
+      snake = [
+        { x: 10, y: 10 },
+        { x: 9, y: 10 },
+        { x: 8, y: 10 },
+      ];
+      direction = { x: 1, y: 0 };  // 向右
+      score = 0;
+      gameOver = false;
+      floatingTexts = [];          // 清空上一局的浮动文字
+
+      // 更新界面
+      scoreEl.textContent = '0';
+      overlay.classList.remove('active');  // 隐藏蒙层
+
+      // 生成新食物
+      generateFood();
+
+      // 重新绘制
+      draw();
+
+      // 重新启动游戏循环
+      clearInterval(gameLoopId);           // 先清除旧的（防止多个循环同时跑）
+      gameLoopId = setInterval(update, GAME_SPEED);
+    }
+
+    // ─── 8. 方向控制（键盘 + 触屏共用） ───
+
+    /**
+     * 改变蛇的移动方向
+     * 键盘和触屏按钮都调用这个函数，避免写重复代码
+     * @param {object} newDir - 新方向，比如 {x:0, y:-1} 表示向上
+     */
+    function changeDirection(newDir) {
+      // 关键：不能反向移动！
+      // 蛇在水平移动时（direction.y === 0），才能改成垂直方向
+      // 蛇在垂直移动时（direction.x === 0），才能改成水平方向
+      if (newDir.x !== 0 && direction.x === 0) {
+        // 想改成水平方向，且当前在垂直移动 → 允许
+        direction = newDir;
+      } else if (newDir.y !== 0 && direction.y === 0) {
+        // 想改成垂直方向，且当前在水平移动 → 允许
+        direction = newDir;
+      }
+      // 其他情况（试图反向）→ 直接忽略，蛇继续原方向走
+    }
+
+    // ─── 8a. 键盘输入 ───
+
+    document.addEventListener('keydown', (event) => {
+      // 空格键 → 重新开始
+      if (event.code === 'Space') {
+        event.preventDefault();
+        restart();
+        return;
+      }
+
+      switch (event.code) {
+        case 'ArrowUp':    case 'KeyW':
+          event.preventDefault();
+          changeDirection({ x: 0, y: -1 });  // 上
+          break;
+        case 'ArrowDown':  case 'KeyS':
+          event.preventDefault();
+          changeDirection({ x: 0, y: 1 });   // 下
+          break;
+        case 'ArrowLeft':  case 'KeyA':
+          event.preventDefault();
+          changeDirection({ x: -1, y: 0 });  // 左
+          break;
+        case 'ArrowRight': case 'KeyD':
+          event.preventDefault();
+          changeDirection({ x: 1, y: 0 });   // 右
+          break;
+      }
+    });
+
+    // ─── 8b. 触屏按钮（手机上用手指点） ───
+
+    /**
+     * 为触屏方向按钮绑定事件
+     * 用 touchstart（手指按下时触发）比 click 响应更快
+     * 同时保留 click 作为桌面端鼠标点击的兜底
+     */
+    function bindDirButton(btnId, dir) {
+      const btn = document.getElementById(btnId);
+
+      // touchstart: 手指按下立刻触发（比 click 快 ~300ms）
+      btn.addEventListener('touchstart', (e) => {
+        e.preventDefault();            // 阻止页面滑动
+        changeDirection(dir);
+      });
+
+      // click: 鼠标点击（桌面端也保留）
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        changeDirection(dir);
+      });
+    }
+
+    bindDirButton('btnUp',    { x: 0, y: -1 });  // 上
+    bindDirButton('btnDown',  { x: 0, y: 1 });   // 下
+    bindDirButton('btnLeft',  { x: -1, y: 0 });  // 左
+    bindDirButton('btnRight', { x: 1, y: 0 });   // 右
+
+    // ─── 9. 重新开始按钮 ───
+
+    document.getElementById('btnRestart').addEventListener('click', restart);
+
+    // 防止手指在画布上滑动时页面跟着滚动（手机体验优化）
+    canvas.addEventListener('touchstart', (e) => e.preventDefault());
+    canvas.addEventListener('touchmove', (e) => e.preventDefault());
+
+    // ─── 10. 密码验证门 ───
+
+    // ⚠️ 这是密码——改成你自己的！告诉朋友这个密码就行
+    const GAME_PASSWORD = '216';
+
+    const passwordGate = document.getElementById('passwordGate');
+    const passwordInput = document.getElementById('passwordInput');
+    const passwordSubmit = document.getElementById('passwordSubmit');
+    const passwordError = document.getElementById('passwordError');
+
+    /** 检查密码 */
+    function checkPassword() {
+      if (passwordInput.value === GAME_PASSWORD) {
+        // 密码正确！隐藏密码门，启动游戏
+        passwordGate.classList.add('hidden');
+        startGame();
+      } else {
+        // 密码错误：输入框抖一下 + 显示提示
+        passwordError.textContent = '❌ 密码不对，再试一次';
+        passwordInput.classList.add('shake');
+        passwordInput.value = '';
+        passwordInput.focus();
+        // 抖动动画结束后移除 class，否则第二次不触发
+        setTimeout(() => passwordInput.classList.remove('shake'), 400);
+      }
+    }
+
+    // 点击按钮验证
+    passwordSubmit.addEventListener('click', checkPassword);
+
+    // 按回车也能提交
+    passwordInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') checkPassword();
+    });
+
+    // ─── 11. 启动游戏（密码正确后才调用） ───
+
+    let gameStarted = false;
+
+    function startGame() {
+      if (gameStarted) return;  // 防止重复启动
+      gameStarted = true;
+
+      // 初始绘制
+      draw();
+
+      // 启动游戏时钟
+      gameLoopId = setInterval(update, GAME_SPEED);
+
+      console.log('🐍 贪吃蛇已就绪！用方向键控制蛇移动，吃红色食物得分吧！');
+    }
+
+    // 页面加载完成，自动聚焦密码输入框
+    passwordInput.focus();
+  </script>
+</body>
+</html>
